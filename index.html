@@ -162,6 +162,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .setlist ol{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
 .setlist .empty{font-size:12.5px;color:var(--muted)}
 .setrow{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 8px;background:var(--chip);cursor:grab}
+.setlist.dropping{border-color:var(--accent);box-shadow:0 0 0 3px rgba(227,38,43,.25)}
+.setlist.dropping ol::after{content:'여기에 놓으면 콘티에 들어가요';display:block;text-align:center;padding:10px;border:2px dashed var(--accent);border-radius:8px;color:var(--accent);font-size:13px}
+[data-key]{cursor:grab}
 .setrow.new{animation:newrow 1.4s ease-out}
 @keyframes newrow{0%{background:#FFE58A;color:#1A2130}100%{}}
 .setrow.over{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
@@ -1232,7 +1235,7 @@ function renderSongs(){
   if (!big){ // 제목 목록 (번호 + 이름순)
     shown.forEach((en, n) => {
       const i = S.setlist.indexOf(en.key);
-      const b = document.createElement('button'); b.className = 'srow' + (i>=0 ? ' inset' : '');
+      const b = document.createElement('button'); b.className = 'srow' + (i>=0 ? ' inset' : ''); b.dataset.key = en.key; b.draggable = true;
       const no = document.createElement('span'); no.className = 'no'; no.textContent = (n+1) + '.';
       const t = document.createElement('span'); t.className = 'tt'; t.innerHTML = hiTitle(en.title, fq);
       const d = document.createElement('small'); d.textContent = en.sub;
@@ -1243,7 +1246,7 @@ function renderSongs(){
     });
   } else shown.forEach(en => {
     const i = S.setlist.indexOf(en.key);
-    const b = document.createElement('button'); b.className = 'fitem' + (i>=0 ? ' inset' : '');
+    const b = document.createElement('button'); b.className = 'fitem' + (i>=0 ? ' inset' : ''); b.dataset.key = en.key; b.draggable = true;
     const im = document.createElement('img'); im.src = en.img; im.alt = ''; im.loading = 'lazy';
     const t = document.createElement('span'); t.innerHTML = hiTitle(en.title, fq);
     const d = document.createElement('small'); d.textContent = en.sub;
@@ -1283,6 +1286,26 @@ $('songsClose').onclick = () => { $('songsModal').hidden = true; };
 // 만든 악보 창: 제목으로 찾기 + 보면서 찾기(크게 보며 고르기)
 $('songsFind').addEventListener('input', () => renderSongs());
 $('songsView').onclick = () => { const b = $('songsView'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.textContent = on ? '작게 보기' : '보면서 찾기'; renderSongs(); };
+// 악보를 끌어서 오른쪽 콘티 만들기에 놓기 (놓은 자리에 끼워 넣음, 빈 곳이면 맨 끝)
+const setPanel = $('setList').parentElement;
+$('songsGrid').addEventListener('dragstart', e => {
+  const b = e.target.closest && e.target.closest('[data-key]'); if (!b) return;
+  S.dragKey = b.dataset.key; S.dragI = null; e.dataTransfer.effectAllowed = 'copyMove';
+  try { e.dataTransfer.setData('text/plain', b.dataset.key); } catch(_){}
+});
+$('songsGrid').addEventListener('dragend', () => { S.dragKey = null; setPanel.classList.remove('dropping'); });
+setPanel.addEventListener('dragover', e => { if (!S.dragKey) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setPanel.classList.add('dropping'); });
+setPanel.addEventListener('dragleave', e => { if (!setPanel.contains(e.relatedTarget)) setPanel.classList.remove('dropping'); });
+setPanel.addEventListener('drop', e => {
+  const key = S.dragKey; if (!key) return;
+  e.preventDefault(); setPanel.classList.remove('dropping'); S.dragKey = null;
+  const row = e.target.closest && e.target.closest('.setrow');
+  let at = row ? [...$('setList').children].indexOf(row) : S.setlist.length;
+  const old = S.setlist.indexOf(key);
+  if (old >= 0){ S.setlist.splice(old, 1); if (old < at) at--; }
+  S.setlist.splice(Math.max(0, at), 0, key); S.lastAdded = key;
+  toast(`콘티 ${S.setlist.indexOf(key)+1}번에 넣었어요`); saveSet(); renderSongs();
+});
 /* ---------- 제목으로 찾기 / 보면서 찾기 ---------- */
 const norm = s => String(s||'').toLowerCase().replace(/\s+/g,'');
 function findSongs(q){
