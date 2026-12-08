@@ -46,7 +46,6 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.brand,.brand::before,.brand::after{animation:none}}
 .top select,.top input[type=text]{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
 .top select{max-width:220px}
-#songTitle{width:180px}
 .spacer{flex:1}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:7px 12px;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -163,7 +162,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
     padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));gap:14px}
   .bar,.selbar{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .scroll{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-  #songTitle{width:130px}
   .top select{max-width:150px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -173,7 +171,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   <header class="top">
     <div class="brand">악보랑 <b>나랑</b></div>
     <select id="songSel" aria-label="곡 고르기"></select>
-    <input type="text" id="songTitle" aria-label="곡 제목" placeholder="곡 제목">
     <label class="btn" for="fileIn">악보 불러오기</label>
     <input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden>
     <button class="btn primary" id="exportBtn">악보 저장</button>
@@ -640,7 +637,6 @@ function render(){
   sel.innerHTML = (sorted.length? '<optgroup label="내 악보">'+sorted.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')+'</optgroup>' : '<option value="">악보 없음</option>')
     + '<optgroup label="샘플 악보 불러오기">'+SAMPLES.map((s,i)=>`<option value="sample:${i}">＋ ${esc(s[1])}</option>`).join('')+'</optgroup>';
   sel.value = S.cur ? S.cur.id : '';
-  if (document.activeElement !== $('songTitle')) $('songTitle').value = S.cur ? S.cur.title : '';
 
   // 마스터 창 버튼
   $('tools').innerHTML = TOOLS.map(([k,n])=>`<button class="tool" data-tool="${k}" aria-pressed="${S.tool===k || (k==='copy'&&S.tool==='paste') || (k==='stamp'&&S.tool==='form')}">${n}</button>`).join('');
@@ -999,8 +995,6 @@ $('zOut').onclick = () => zoomCenter(1/1.15);
 $('viewBtn').onclick = () => { $('app').classList.toggle('view'); S.sel=null; render(); };
 $('fileIn').onchange = e => { handleFiles(e.target.files); e.target.value=''; };
 $('songSel').onchange = e => { const v=e.target.value; if(v.startsWith('sample:')) openSample(+v.slice(7)); else if(v) openSong(v); };
-$('songTitle').oninput = e => { if(!S.cur) return; S.cur.title = e.target.value || '제목 없음'; persist(); };
-$('songTitle').onchange = () => render();
 
 // 곡 삭제 (화면 안에서 확인)
 $('delBtn').onclick = () => { if(!S.cur) return; $('confirmMsg').textContent = `「${S.cur.title}」 악보를 삭제할까요? 되돌릴 수 없어요.`; $('confirmModal').hidden=false; };
