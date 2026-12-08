@@ -256,6 +256,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   <div class="box" style="min-width:min(340px,100%)">
     <b style="font-size:17px">✅ 악보 저장 완료</b>
     <p class="hint" style="margin:0" id="doneName"></p>
+    <p class="hint" style="margin:0;font-weight:600" id="doneGh"></p>
     <div class="row"><button class="btn primary" id="doneFolder">폴더 보기</button><button class="btn ghost" id="doneClose">닫기</button></div>
     <p class="hint" style="margin:0" id="doneFolderHint" hidden></p>
   </div>
@@ -501,11 +502,18 @@ S.saved = [];
 let lastSavedKey = '';
 function recordSaved(blob){
   if (!S.cur || !blob) return;
-  const k = pngKey(); if (k === lastSavedKey) return; lastSavedKey = k;
+  const k = pngKey(), gk = $('doneGh');
+  const ghMsg = (t, cls) => { gk.textContent = t; gk.dataset.s = cls || ''; };
+  if (!ghOn()) ghMsg(window.self === window.top ? '⚠️ GitHub에 연결하지 않아서 GitHub에는 저장하지 않았어요. 위쪽 GitHub 연결을 눌러 주세요.' : '');
+  // 같은 내용을 연달아 저장하면 목록엔 한 번만, 단 GitHub에 아직 안 올라갔으면 올린다
+  if (k === lastSavedKey && (!ghOn() || S.lastGhKey === k)){ if (ghOn()) ghMsg('✅ GitHub에 이미 저장된 내용이에요.', 'ok'); return; }
+  lastSavedKey = k;
   const e = {id: uid(), songId: S.cur.id, title: S.cur.title, time: Date.now(), blob};
   if (ghOn()){ // GitHub에도 사진 파일로 저장
     const fname = ghName(S.cur.title, e.time); e.id = 'gh:' + fname;
-    ghPut(fname, blob).then(() => { toast('GitHub에도 저장했어요'); setGhStatus(); }).catch(err => toast('GitHub 저장 실패: ' + err.message));
+    ghMsg('☁️ GitHub에 저장하는 중…');
+    ghPut(fname, blob).then(() => { S.lastGhKey = k; ghMsg(`✅ GitHub ${GH.cfg.repo}/${ghFolder()}에도 저장했어요.`, 'ok'); toast('GitHub에도 저장했어요'); setGhStatus(); })
+      .catch(err => { ghMsg('❌ GitHub 저장 실패: ' + err.message, 'err'); toast('GitHub 저장 실패: ' + err.message); });
   }
   S.saved.push(e);
   (async () => {
