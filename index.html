@@ -123,7 +123,11 @@ input.formline::placeholder{color:#9AA1AE;font-size:15px}
 .mk{position:absolute;transform:translate(-50%,-50%);font-family:var(--f-mark);font-weight:500;line-height:1;white-space:nowrap;
   text-shadow:0 0 .06em #fff,0 0 .06em #fff,0 0 .06em #fff;touch-action:none;padding:.04em .06em;border-radius:.08em}
 .mk.sel{outline:2px dashed var(--sel);outline-offset:2px}
-.t-select .mk{cursor:move}.t-eraser,.t-eraser .mk{cursor:none}.t-copy .mk{cursor:copy}
+.t-select .mk{cursor:move}.t-eraser,.t-eraser .mk,.t-clone,.t-clone .mk{cursor:none}.t-copy .mk{cursor:copy}
+.clonesrc{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;z-index:5}
+.clonesrc::before,.clonesrc::after{content:"";position:absolute;background:#E3262B;box-shadow:0 0 0 1px #fff}
+.clonesrc::before{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
+.clonesrc::after{top:50%;left:0;right:0;height:2px;margin-top:-1px}
 .brush{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;border:1.5px solid #2A2F3A;box-shadow:0 0 0 1.5px #fff,inset 0 0 0 1px #fff;background:rgba(255,255,255,.45)}
 .brushctl{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .brushctl input{width:110px}
@@ -250,7 +254,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
     <section class="stage">
       <div class="bar">
         <div class="status" id="status"></div>
-        <label class="brushctl" id="brushCtl" hidden>지우개 크기 <input type="range" id="brushSize" min="4" max="80" step="1"></label>
+        <label class="brushctl" id="brushCtl" hidden>붓 크기 <input type="range" id="brushSize" min="4" max="80" step="1"></label>
         <div class="zoom">
           <button class="btn" id="zOut" aria-label="작게 보기">−</button><span id="zVal">100%</span><button class="btn" id="zIn" aria-label="크게 보기">+</button>
         </div>
@@ -262,6 +266,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
           <svg id="lines" xmlns="http://www.w3.org/2000/svg"></svg>
           <div class="layer" id="items"></div>
           <div class="brush" id="brush" hidden></div>
+          <div class="clonesrc" id="cloneSrc" hidden></div>
         </div>
         <div class="empty-stage" id="emptyStage" hidden>
           <p style="font-size:16px;margin:0 0 8px"><b>악보를 올려 주세요</b></p>
@@ -363,12 +368,12 @@ const NUMS = ['1','2','3','4','5','8','10'];
 const SPECS = ['int','물','out','기도','빌드업','목','×2','×3','×4','1.','2.'];
 const COLORS = [['빨강','#E3262B'],['초록','#1E6B1E'],['파랑','#2433E0'],['주황','#F0731E'],['검정','#1A1A1A']];
 const SIZES = [['작게','S',.028],['보통','M',.045],['크게','L',.065],['아주 크게','XL',.09]];
-const TOOLS = [['hand','✋ 악보 이동'],['select','글자 이동'],['eraser','지우개'],['line','점선']];
+const TOOLS = [['clone','글자 복사'],['select','글자 이동'],['eraser','지우개'],['line','점선']];
 const SAMPLES = [
   ['samples/01.png','우리의 기도'],['samples/02.png','저 성벽을 향해'],['samples/03.png','주 예수 나의 산 소망'],
   ['samples/04.png','비 준비하시니'],['samples/05.png','예수, 늘 함께 하시네'],['samples/06.png','예수 이름으로']];
 
-const S = { songs:[], cur:null, tool:'hand', base:'A', suffix:'', color:COLORS[0][1], size:'M',
+const S = { songs:[], cur:null, tool:'select', base:'A', suffix:'', color:COLORS[0][1], size:'M',
   clip:null, sel:null, hist:[], fut:[], zoom:1, drag:null, draft:null, down:null, erasing:null, brushR:.015 };
 try { const b = parseFloat(localStorage.getItem('akbo-brush')); if (b > 0) S.brushR = b; } catch(e){}
 const saveBrush = () => { try { localStorage.setItem('akbo-brush', S.brushR); } catch(e){} };
@@ -662,7 +667,7 @@ async function openSample(i, quiet){
 }
 
 function openSong(id){
-  S.cur = S.songs.find(s=>s.id===id) || null; S.sel=null; S.hist=[]; S.fut=[];
+  S.cur = S.songs.find(s=>s.id===id) || null; S.sel=null; S.cloneSrc=null; S.hist=[]; S.fut=[];
   if (S.cur && !urls.has(S.cur.id)) urls.set(S.cur.id, URL.createObjectURL(S.cur.blob));
   if (S.cur && S.cur.formPos && !S.cur.formV2){ S.cur.formPos.s *= 1.5; S.cur.formV2 = true; persist(); } // 송폼 글자 50% 크게
   try { localStorage.setItem('akbo-last', id); } catch(e){}
@@ -709,6 +714,7 @@ function render(){
   const msg = {
     stamp:`악보를 누르면 <b style="color:${S.color}">${esc(label())}</b> 가 찍혀요.`,
     hand:'끌어서 악보를 상하좌우로 옮겨요. 마우스 휠로 악보를 크게·작게 볼 수 있어요.',
+    clone:'<b>Ctrl + 왼쪽 클릭</b>으로 복사할 원본 위치(빨간 +)를 정하고, 원하는 곳을 <b>누른 채 문지르면</b> 그대로 복사돼요. 휠로 크기 조절, 오른쪽 클릭하면 꺼져요.',
     select:'글자를 끌어서 옮기세요. 누르면 선택돼요. 빈 곳을 끌면 악보가 움직여요.',
     eraser:'동그라미로 문지르면 하얗게 칠해져요. 휠로 지우개 크기 조절, <b>오른쪽 클릭하면 지우개가 꺼져요.</b>',
     copy:'복사할 글자를 누르세요.',
@@ -718,8 +724,10 @@ function render(){
   }[S.tool];
   $('status').innerHTML = S.cur ? msg : '악보를 올리면 시작할 수 있어요.';
   $('zVal').textContent = Math.round(S.zoom*100)+'%';
-  $('brushCtl').hidden = !(S.cur && S.tool==='eraser'); $('brushSize').value = Math.round(S.brushR*1000);
-  if (S.tool!=='eraser') $('brush').hidden = true;
+  const brushTool = S.tool==='eraser' || S.tool==='clone';
+  $('brushCtl').hidden = !(S.cur && brushTool); $('brushSize').value = Math.round(S.brushR*1000);
+  if (!brushTool) $('brush').hidden = true;
+  $('cloneSrc').hidden = !(S.tool==='clone' && S.cloneSrc);
   $('viewBtn').textContent = $('app').classList.contains('view') ? '편집 모드' : '보기 모드';
 
   // 악보
@@ -728,7 +736,7 @@ function render(){
   if (!S.cur){ $('selbar').hidden = true; return; }
   const img = $('sheetImg'); const u = urls.get(S.cur.id); if (img.getAttribute('src')!==u) img.src = u;
   sh.style.width = `min(${100*S.zoom}%, ${Math.round(900*S.zoom)}px)`;
-  sh.className = 'sheet t-'+S.tool + ((['eraser','line'].includes(S.tool)) ? ' noscroll' : '');
+  sh.className = 'sheet t-'+S.tool + ((['eraser','line','clone'].includes(S.tool)) ? ' noscroll' : '');
   drawMarks();
   drawSelbar();
 }
@@ -738,7 +746,14 @@ function drawMarks(){
   const ln = l => `<g data-id="${l.id}"><line x1="${l.x1*1000}" y1="${l.y1*1000}" x2="${l.x2*1000}" y2="${l.y2*1000}" stroke="${l.c}" stroke-width="${l.w||2.6}" stroke-dasharray="12 8" stroke-linecap="round"/>`
     + (S.sel===l.id ? `<line x1="${l.x1*1000}" y1="${l.y1*1000}" x2="${l.x2*1000}" y2="${l.y2*1000}" stroke="var(--sel)" stroke-width="1" stroke-opacity=".6"/>` : '')
     + `<line class="hit" data-id="${l.id}" x1="${l.x1*1000}" y1="${l.y1*1000}" x2="${l.x2*1000}" y2="${l.y2*1000}"/></g>`;
-  const paint = (c.paint||[]).map(s => `<polyline points="${s.pts.map(q=>(q[0]*1000).toFixed(1)+','+(q[1]*1000).toFixed(1)).join(' ')}" fill="none" stroke="#fff" stroke-width="${s.r*2000}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`).join('');
+  const imgUrl = urls.get(c.id) || '';
+  const paint = (c.paint||[]).map((s, n) => {
+    const pl = `<polyline points="${s.pts.map(q=>(q[0]*1000).toFixed(1)+','+(q[1]*1000).toFixed(1)).join(' ')}" fill="none" stroke="#fff" stroke-width="${s.r*2000}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+    if (s.kind !== 'clone') return pl;
+    // 글자 복사: 붓 모양(마스크) 안에 원본 악보를 옮겨서 보여줌
+    return `<mask id="cm${n}" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="${H}">${pl}</mask>`
+      + `<image href="${imgUrl}" x="${(s.dx*1000).toFixed(2)}" y="${(s.dy*1000).toFixed(2)}" width="1000" height="${H}" preserveAspectRatio="none" mask="url(#cm${n})" pointer-events="none"/>`;
+  }).join('');
   svg.innerHTML = `<defs><clipPath id="imgClip"><rect x="0" y="0" width="1000" height="${H}"/></clipPath></defs><g clip-path="url(#imgClip)">${paint}</g>` + c.lines.map(ln).join('') + (S.draft ? ln({...S.draft,id:'draft'}) : '');
   const pos = (x,y,s) => `left:${x*100}cqw;top:${y*100}cqw;font-size:${s*100}cqw`;
   let html = c.items.map(it => `<div class="mk${S.sel===it.id?' sel':''}" data-id="${it.id}" style="${pos(it.x,it.y,it.s)};color:${it.c}">${esc(it.t)}</div>`).join('');
@@ -790,6 +805,7 @@ function eraseHit(p){
   gone.forEach(id => removeMark(id));
   if (gone.includes(S.sel)) S.sel=null;
 }
+function showCloneSrc(x, y){ const m = $('cloneSrc'); m.style.left = (x*100)+'cqw'; m.style.top = (y*100)+'cqw'; m.hidden = false; }
 // 지우개는 원본 악보 그림 안에서만
 function clampP(p){ const c = S.cur; return {x: Math.min(1, Math.max(0, p.x)), y: Math.min(c.h/c.w, Math.max(0, p.y))}; }
 function moveBrush(p){
@@ -813,7 +829,7 @@ $('scroll').addEventListener('wheel', e => {
   if (!S.cur) return;
   e.preventDefault();
   const up = e.deltaY < 0;
-  if (S.tool==='eraser' && sheet.contains(e.target)) setBrush(S.brushR * (up ? 1.12 : 1/1.12));
+  if ((S.tool==='eraser' || S.tool==='clone') && sheet.contains(e.target)) setBrush(S.brushR * (up ? 1.12 : 1/1.12));
   else zoomAt(up ? 1.1 : 1/1.1, e.clientX, e.clientY);
 }, {passive:false});
 // 손 모양으로 악보 끌어서 옮기기
@@ -829,19 +845,28 @@ sheet.addEventListener('pointerdown', e => {
   S.formSel = null;
   if (e.button===2){ // 오른쪽 클릭: 지금 도구를 끄고 손(악보 이동)으로
     e.preventDefault();
-    if (S.tool!=='hand'){ const was=S.tool; S.erasing=null; S.draft=null; S.down=null; $('brush').hidden=true; setTool('hand'); toast(was==='eraser' ? '지우개를 껐어요' : '악보 이동으로 바꿨어요'); }
+    if (S.tool!=='select'){ const was=S.tool; S.erasing=null; S.draft=null; S.down=null; $('brush').hidden=true; setTool('select'); toast(was==='eraser' ? '지우개를 껐어요' : was==='clone' ? '글자 복사를 껐어요' : '글자 이동으로 바꿨어요'); }
     return;
   }
   if (e.button>0) return;
   const view = $('app').classList.contains('view');
   const p = pt(e), id = idAt(e);
   // 이미 놓인 글자를 누르면 (지우개·복사 말고는) 어느 도구에서든 다시 끌어서 옮길 수 있다
-  if (id && !view && !['eraser','copy'].includes(S.tool)){
+  if (id && !view && !['eraser','copy','clone'].includes(S.tool)){
     const m = findMark(id);
     if (m && m.o){ S.sel=id; S.drag={id, p, orig:JSON.parse(JSON.stringify(m.o)), moved:false}; sheet.setPointerCapture(e.pointerId); render(); return; }
   }
   if (S.tool==='hand' || view){ startPan(e); return; }
   if (S.tool==='select'){ S.sel=null; render(); startPan(e); return; }
+  if (S.tool==='clone'){ // 글자 복사: Ctrl+클릭으로 원본 위치, 누른 채 문지르면 복사
+    const cp = clampP(p);
+    if (e.ctrlKey || e.metaKey){ S.cloneSrc = cp; showCloneSrc(cp.x, cp.y); toast('복사할 원본 위치를 정했어요. 원하는 곳을 누른 채 문지르세요'); return; }
+    if (!S.cloneSrc){ toast('먼저 Ctrl + 왼쪽 클릭으로 복사할 원본 위치를 정하세요'); return; }
+    before(); S.cur.paint = S.cur.paint || [];
+    const dx = cp.x - S.cloneSrc.x, dy = cp.y - S.cloneSrc.y;
+    S.erasing = {kind:'clone', r:S.brushR, dx, dy, pts:[[cp.x,cp.y],[cp.x+1e-4,cp.y]]}; S.cur.paint.push(S.erasing);
+    sheet.setPointerCapture(e.pointerId); S.lastP = p; moveBrush(p); showCloneSrc(S.cloneSrc.x, S.cloneSrc.y); drawMarks(); return;
+  }
   if (S.tool==='eraser'){
     before(); S.cur.paint = S.cur.paint || [];
     const cp = clampP(p); S.erasing = {r:S.brushR, pts:[[cp.x,cp.y],[cp.x+1e-4,cp.y]]}; S.cur.paint.push(S.erasing);
@@ -853,7 +878,7 @@ sheet.addEventListener('pointerdown', e => {
 });
 sheet.addEventListener('pointermove', e => {
   if (S.pan){ const sc=$('scroll'); sc.scrollLeft = S.pan.sl-(e.clientX-S.pan.x); sc.scrollTop = S.pan.st-(e.clientY-S.pan.y); return; }
-  if (S.tool==='eraser' && S.cur){ S.lastP = pt(e); moveBrush(S.lastP); }
+  if ((S.tool==='eraser' || S.tool==='clone') && S.cur){ S.lastP = pt(e); moveBrush(S.lastP); }
   if (S.drag){
     const p = pt(e), d = S.drag, dx = p.x-d.p.x, dy = p.y-d.p.y;
     if (!d.moved){ if (Math.hypot(p.cx-d.p.cx, p.cy-d.p.cy) < 3) return; before(); d.moved=true; }
@@ -864,7 +889,8 @@ sheet.addEventListener('pointermove', e => {
   }
   if (S.erasing){
     const p = S.lastP, k = S.erasing, last = k.pts[k.pts.length-1];
-    if (Math.hypot(p.x-last[0], p.y-last[1]) > k.r*.25){ { const cp = clampP(p); k.pts.push([cp.x,cp.y]); } eraseHit(p); drawMarks(); }
+    if (Math.hypot(p.x-last[0], p.y-last[1]) > k.r*.25){ { const cp = clampP(p); k.pts.push([cp.x,cp.y]); } if (k.kind !== 'clone') eraseHit(p); drawMarks(); }
+    if (k.kind === 'clone') showCloneSrc(p.x - k.dx, p.y - k.dy);
     return;
   }
   if (S.draft){ const p=pt(e); S.draft.x2=p.x; S.draft.y2=p.y; drawMarks(); }
@@ -1065,7 +1091,7 @@ document.addEventListener('keydown', e => {
   else if (mod && e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); }
   else if (mod && e.key.toLowerCase()==='c' && S.sel){ copyMark(S.sel); toast('복사했어요. 원하는 곳을 누르세요'); }
   else if ((e.key==='Delete' || e.key==='Backspace') && S.sel){ before(); removeMark(S.sel); S.sel=null; persist(); render(); }
-  else if (e.key==='Escape'){ S.sel=null; if(S.tool==='paste'||S.tool==='form') S.tool='hand'; render(); }
+  else if (e.key==='Escape'){ S.sel=null; if(S.tool==='paste'||S.tool==='form') S.tool='select'; render(); }
 });
 
 /* ---------- 악보 저장하기 ---------- */
@@ -1401,7 +1427,16 @@ async function makePng(){
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.w,c.h); ctx.drawImage(img,0,0);
   const k = c.w/1000;
   ctx.strokeStyle='#fff'; ctx.lineCap='round'; ctx.lineJoin='round';
-  for (const s of (c.paint||[])){ ctx.lineWidth=s.r*2*c.w; ctx.beginPath(); s.pts.forEach((q,i)=> i ? ctx.lineTo(q[0]*c.w,q[1]*c.w) : ctx.moveTo(q[0]*c.w,q[1]*c.w)); ctx.stroke(); }
+  for (const s of (c.paint||[])){
+    if (s.kind === 'clone'){ // 글자 복사: 붓 모양 안에만 원본 악보를 옮겨 그림
+      const tc = document.createElement('canvas'); tc.width = c.w; tc.height = c.h; const t = tc.getContext('2d');
+      t.strokeStyle = '#fff'; t.lineCap = 'round'; t.lineJoin = 'round'; t.lineWidth = s.r*2*c.w;
+      t.beginPath(); s.pts.forEach((q,i)=> i ? t.lineTo(q[0]*c.w,q[1]*c.w) : t.moveTo(q[0]*c.w,q[1]*c.w)); t.stroke();
+      t.globalCompositeOperation = 'source-in'; t.fillStyle = '#fff'; t.fillRect(0,0,c.w,c.h); t.drawImage(img, s.dx*c.w, s.dy*c.w);
+      ctx.drawImage(tc, 0, 0); continue;
+    }
+    ctx.strokeStyle='#fff'; ctx.lineWidth=s.r*2*c.w; ctx.beginPath(); s.pts.forEach((q,i)=> i ? ctx.lineTo(q[0]*c.w,q[1]*c.w) : ctx.moveTo(q[0]*c.w,q[1]*c.w)); ctx.stroke();
+  }
   for (const l of c.lines){ ctx.strokeStyle=l.c; ctx.lineWidth=(l.w||2.6)*k; ctx.lineCap='round'; ctx.setLineDash([12*k,8*k]); ctx.beginPath(); ctx.moveTo(l.x1*c.w,l.y1*c.w); ctx.lineTo(l.x2*c.w,l.y2*c.w); ctx.stroke(); }
   ctx.setLineDash([]); ctx.textBaseline='middle'; ctx.lineJoin='round';
   const text = (t,x,y,fs,col,align) => { ctx.font=`500 ${fs}px "Noto Sans KR","Malgun Gothic",sans-serif`; ctx.textAlign=align; ctx.strokeStyle='#fff'; ctx.lineWidth=fs*.12; ctx.strokeText(t,x,y); ctx.fillStyle=col; ctx.fillText(t,x,y); };
