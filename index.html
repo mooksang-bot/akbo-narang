@@ -432,6 +432,15 @@ async function ghPut(name, blob){
   if (!r.ok) throw new Error(r.status === 401 ? '토큰이 맞지 않아요' : r.status === 404 ? '저장소를 찾을 수 없어요' : 'GitHub 오류 ' + r.status);
   GH.count++;
 }
+async function ghDel(name){
+  const path = encPath((ghFolder() ? ghFolder() + '/' : '') + name);
+  const g = await ghApi('/contents/' + path + ref());
+  if (!g.ok) throw new Error('GitHub 오류 ' + g.status);
+  const sha = (await g.json()).sha;
+  const r = await ghApi('/contents/' + path, {method:'DELETE', body: JSON.stringify({message:'악보 삭제: ' + name, sha, branch: GH.cfg.branch || 'main'})});
+  if (!r.ok) throw new Error('GitHub 오류 ' + r.status);
+  GH.count = Math.max(0, GH.count - 1);
+}
 function setGhStatus(msg){
   const b = $('ghBtn'); b.classList.toggle('on', GH.ok);
   b.textContent = GH.ok ? 'GitHub ● 연결됨' : 'GitHub 연결';
@@ -1061,7 +1070,19 @@ function showDone(blob, where, name){
 let folderUrls = [];
 async function showFolder(pickNew){
   let items = null, note = '';
-  if (window.showDirectoryPicker){
+  S.folderSrc = '';
+  // GitHub에 연결돼 있으면 GitHub 저장소의 악보 폴더를 보여준다
+  if (!pickNew && ghOn()){
+    $('folderNote').textContent = 'GitHub에서 저장된 악보를 불러오는 중…'; $('folderGrid').innerHTML = ''; $('doneModal').hidden = true; $('folderModal').hidden = false;
+    await ghSync(true);
+    if (GH.ok){
+      items = S.saved.filter(e => String(e.id).startsWith('gh:') && e.blob).map(e => ({name: e.id.slice(3), title: e.title, blob: e.blob, time: e.time}))
+        .sort((a,b) => a.time - b.time);
+      note = `GitHub 「${GH.cfg.repo}/${ghFolder() || '(맨 위)'}」 폴더 · 악보 ${items.length}장 (먼저 저장한 순)`;
+      S.folderSrc = 'gh';
+    }
+  }
+  if (!items && window.showDirectoryPicker && (pickNew || !ghOn())){
     try {
       if (!S.dir || pickNew) S.dir = await window.showDirectoryPicker({id:'akbo', startIn:'downloads', mode:'read'});
       items = [];
@@ -1073,11 +1094,12 @@ async function showFolder(pickNew){
     } catch(e){ if (e && e.name==='AbortError') return; S.dir = null; items = null; }
   }
   if (!items){
-    items = [...(S.savedList||[])];
-    note = '이 화면에서는 브라우저가 폴더 열기를 막아서, 이번에 저장한 악보 목록을 보여줘요.';
-    $('folderPick').hidden = true;
-  } else $('folderPick').hidden = false;
-  const fromDir = !$('folderPick').hidden;
+    items = S.saved.filter(e => e.blob).map(e => ({name: e.title, blob: e.blob, time: e.time, ref: e})).sort((a,b) => a.time - b.time);
+    note = '앱에 저장된 악보 목록이에요 (먼저 저장한 순).';
+    S.folderSrc = 'list';
+  } else if (!S.folderSrc) S.folderSrc = 'dir';
+  $('folderPick').hidden = S.folderSrc !== 'dir';
+  const fromDir = S.folderSrc === 'dir';
   S.folderFromDir = fromDir; S.delMode = false; S.delSel = new Set(); S.delArm = false; updDelBtn();
   folderUrls.forEach(u => URL.revokeObjectURL(u)); folderUrls = [];
   $('folderNote').textContent = note;
@@ -1168,10 +1190,12 @@ $('folderDel').onclick = async () => {
   if (!S.delArm){ S.delArm = true; updDelBtn(); return; }
   const list = [...S.delSel];
   try {
-    if (S.folderFromDir){
+    if (S.folderSrc === 'gh'){
+      for (const it of list){ await ghDel(it.name); S.saved = S.saved.filter(e => e.id !== 'gh:' + it.name); }
+    } else if (S.folderFromDir){
       if (S.dir.requestPermission && (await S.dir.requestPermission({mode:'readwrite'})) !== 'granted'){ toast('삭제 권한을 허용해야 지울 수 있어요'); S.delArm=false; updDelBtn(); return; }
       for (const it of list) await S.dir.removeEntry(it.name);
-    } else S.savedList = (S.savedList||[]).filter(x => !S.delSel.has(x));
+    } else { const refs = new Set(list.map(it => it.ref)); S.saved = S.saved.filter(e => !refs.has(e)); }
     toast(`${list.length}개 삭제했어요`);
   } catch(e){ toast('일부 악보를 삭제하지 못했어요'); }
   showFolder(false);
