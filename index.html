@@ -46,6 +46,11 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.brand,.brand::before,.brand::after{animation:none}}
 .top select,.top input[type=text]{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
 .top select{max-width:220px}
+#songsGrid.big{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));max-height:70vh}
+#songsGrid.big .fitem img{aspect-ratio:auto;object-fit:contain;max-height:none}
+#songsGrid.big .fitem span{font-size:15px;font-weight:600}
+#songsView[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.fitem mark{background:#FFE58A;color:#1A2130;border-radius:2px}
 .findbox{position:relative}
 .findbox input{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:170px;min-width:0}
 .findlist{position:absolute;top:calc(100% + 4px);left:0;z-index:40;min-width:260px;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:4px}
@@ -290,7 +295,11 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 </div>
 <div class="modal" id="songsModal" hidden>
   <div class="box" style="width:min(920px,100%)">
-    <b style="font-size:18px">🎼 만든 악보</b>
+    <div class="row" style="align-items:center;gap:8px">
+      <b style="font-size:18px;margin-right:4px">🎼 만든 악보</b>
+      <input type="search" id="songsFind" placeholder="🔍 제목으로 찾기" autocomplete="off" aria-label="만든 악보 제목으로 찾기" style="border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--chip);width:200px;min-width:0">
+      <button class="btn" id="songsView" aria-pressed="false">보면서 찾기</button>
+    </div>
     <p class="hint" style="margin:0">악보를 누르면 순서에 번호가 붙어요. 다시 누르면 빠져요. 오른쪽 순서는 끌어서 옮기거나 ▲▼로 바꿀 수 있어요.</p>
     <div class="songsWrap">
       <div class="fgrid" id="songsGrid"></div>
@@ -1198,12 +1207,15 @@ function renderSongs(){
   S.entryMap = new Map(entries.map(e=>[e.key,e]));
   S.setlist = S.setlist.filter(k => S.entryMap.has(k));
   const g = $('songsGrid'); g.innerHTML = '';
+  g.classList.toggle('big', $('songsView').getAttribute('aria-pressed') === 'true');
+  const fq = $('songsFind').value, shown = entries.filter(en => norm(en.title).includes(norm(fq)));
   if (!entries.length) g.innerHTML = '<p class="hint">아직 만든 악보가 없어요. 악보 불러오기로 시작하세요.</p>';
-  entries.forEach(en => {
+  else if (!shown.length) g.innerHTML = '<p class="hint">찾는 제목의 악보가 없어요.</p>';
+  shown.forEach(en => {
     const i = S.setlist.indexOf(en.key);
     const b = document.createElement('button'); b.className = 'fitem' + (i>=0 ? ' inset' : '');
     const im = document.createElement('img'); im.src = en.img; im.alt = ''; im.loading = 'lazy';
-    const t = document.createElement('span'); t.textContent = en.title;
+    const t = document.createElement('span'); t.innerHTML = hiTitle(en.title, fq);
     const d = document.createElement('small'); d.textContent = en.sub;
     b.append(im, t, d);
     if (i>=0){ const n = document.createElement('div'); n.className='badge'; n.textContent = i+1; b.appendChild(n); }
@@ -1236,6 +1248,9 @@ const saveConti = () => { try { localStorage.setItem('akbo-conti', JSON.stringif
 $('contiDate').addEventListener('input', saveConti); $('contiText').addEventListener('input', saveConti);
 $('songsBtn').onclick = () => { renderSongs(); $('songsModal').hidden = false; cloudSync().then(() => { if (!$('songsModal').hidden) renderSongs(); }); };
 $('songsClose').onclick = () => { $('songsModal').hidden = true; };
+// 만든 악보 창: 제목으로 찾기 + 보면서 찾기(크게 보며 고르기)
+$('songsFind').addEventListener('input', () => renderSongs());
+$('songsView').onclick = () => { const b = $('songsView'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.textContent = on ? '작게 보기' : '보면서 찾기'; renderSongs(); };
 /* ---------- 제목으로 찾기 / 보면서 찾기 ---------- */
 const norm = s => String(s||'').toLowerCase().replace(/\s+/g,'');
 function findSongs(q){
