@@ -952,8 +952,16 @@ fi.addEventListener('input', () => {
 });
 fi.addEventListener('blur', e => {
   S.typing = false;
+  if (S.selGuard) return; // 색·크기 버튼을 누르는 중이면 선택 유지
   if (S.formSel && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.sizebtn, #colors .sw'))){ S.formSel = null; setTimeout(render, 0); }
 });
+// 색·크기 버튼을 누르는 순간 송폼 칸의 선택 범위를 먼저 붙잡아 둔다 (브라우저마다 포커스 처리 차이 대비)
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest || !e.target.closest('#colors .sw, .sizebtn')) return;
+  if (document.activeElement === fi){ const a = fi.selectionStart, b = fi.selectionEnd; S.formSel = (a != null && b > a) ? [a, b] : null; }
+  S.selGuard = true; setTimeout(() => { S.selGuard = false; }, 600);
+}, true);
+['keyup','mouseup','select'].forEach(ev => fi.addEventListener(ev, () => { const a = fi.selectionStart, b = fi.selectionEnd; if (a != null && b > a) S.formSel = [a, b]; }));
 // 송폼 칸에서 드래그로 고른 글자 범위를 기억 → 글자 크기 + / − 가 그 글자에만 적용
 const trackFormSel = () => { const a=fi.selectionStart, b=fi.selectionEnd; const n = (a!=null && b>a) ? [a,b] : null; if (JSON.stringify(n)!==JSON.stringify(S.formSel)){ S.formSel=n; render(); } };
 ['select','mouseup','keyup'].forEach(ev => fi.addEventListener(ev, trackFormSel));
