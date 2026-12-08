@@ -302,7 +302,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
     </div>
     <p class="hint" style="margin:0" id="ghStatus"></p>
     <p class="hint" style="margin:0">토큰은 이 기기의 브라우저에만 보관돼요. 다른 사람과 같이 쓰는 기기라면 사용 후 <b>연결 끊기</b>를 눌러 주세요.</p>
-    <div class="row"><button class="btn primary" id="ghConnect">연결하기</button><button class="btn" id="ghDisconnect">연결 끊기</button><button class="btn ghost" id="ghClose">닫기</button></div>
+    <div class="row"><button class="btn primary" id="ghConnect">연결하기</button><button class="btn" id="ghLocal" hidden>이번만 내 컴퓨터에 저장</button><button class="btn" id="ghDisconnect">연결 끊기</button><button class="btn ghost" id="ghClose">닫기</button></div>
   </div>
 </div>
 <div class="modal" id="confirmModal" hidden>
@@ -479,7 +479,8 @@ $('ghBtn').onclick = () => {
   $('ghFolder').value = c.folder ?? 'sheets'; $('ghBranch').value = c.branch || 'main';
   $('ghModal').hidden = false;
 };
-$('ghClose').onclick = () => { $('ghModal').hidden = true; };
+$('ghClose').onclick = () => { $('ghModal').hidden = true; $('ghLocal').hidden = true; };
+$('ghLocal').onclick = async () => { $('ghModal').hidden = true; $('ghLocal').hidden = true; try { await doExport(true); } catch(e){ toast('저장하지 못했어요'); } };
 $('ghConnect').onclick = async () => {
   GH.cfg = {owner:$('ghOwner').value.trim(), repo:$('ghRepo').value.trim(), token:$('ghToken').value.trim(),
     folder:$('ghFolder').value.trim(), branch:$('ghBranch').value.trim() || 'main'};
@@ -490,6 +491,7 @@ $('ghConnect').onclick = async () => {
     if (!r.ok){ GH.ok = false; setGhStatus(r.status === 401 ? '연결 실패: 토큰이 맞지 않아요.' : r.status === 404 ? '연결 실패: 저장소를 찾을 수 없어요. 아이디·저장소 이름과 토큰 권한을 확인하세요.' : '연결 실패: GitHub 오류 ' + r.status); return; }
     try { localStorage.setItem('akbo-gh', JSON.stringify(GH.cfg)); } catch(e){}
     await ghSync(true); if (GH.ok) toast('GitHub에 연결했어요');
+    if (GH.ok && !$('ghLocal').hidden){ $('ghLocal').hidden = true; $('ghModal').hidden = true; doExport(); } // 저장하려던 악보를 이어서 GitHub에 저장
   } catch(e){ GH.ok = false; setGhStatus('연결 실패: 인터넷 연결을 확인하세요.'); }
 };
 $('ghDisconnect').onclick = () => {
@@ -1059,6 +1061,12 @@ async function doExport(local){
     $('doneLocal').hidden = false; $('doneLocal').textContent = IS_MOBILE ? '사진으로도 저장' : '내 컴퓨터에도 저장';
     $('doneModal').hidden = false;
     recordSaved(blob); return;
+  }
+  // 단독 앱인데 GitHub 연결이 안 돼 있으면 다운로드 창 대신 연결 창을 먼저 보여준다
+  if (!local && window.self === window.top && !ghOn()){
+    $('ghBtn').click(); $('ghLocal').hidden = false;
+    setGhStatus('⚠️ 이 창은 GitHub에 연결되어 있지 않아서 악보가 GitHub에 저장되지 않아요. 연결하기를 누르거나, 이번만 내 컴퓨터에 저장하세요.');
+    return;
   }
   $('doneLocal').hidden = true;
   // 미리 만든 이미지가 있으면 기다림 없이 바로 저장
