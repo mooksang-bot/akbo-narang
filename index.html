@@ -46,6 +46,15 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.brand,.brand::before,.brand::after{animation:none}}
 .top select,.top input[type=text]{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
 .top select{max-width:220px}
+#songsGrid.slist{display:flex;flex-direction:column;gap:4px;max-height:60vh;overflow:auto}
+.srow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:9px 12px;text-align:left;min-width:0}
+.srow:hover{border-color:var(--sel)}
+.srow.inset{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.srow .no{width:34px;flex:none;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.srow .tt{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow small{color:var(--muted);font-size:11.5px;flex:none}
+.srow .cb{flex:none;background:var(--accent);color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+.srow mark{background:#FFE58A;color:#1A2130;border-radius:2px}
 #songsGrid.big{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));max-height:70vh}
 #songsGrid.big .fitem img{aspect-ratio:auto;object-fit:contain;max-height:none}
 #songsGrid.big .fitem span{font-size:15px;font-weight:600}
@@ -300,6 +309,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
       <input type="search" id="songsFind" placeholder="🔍 제목으로 찾기" autocomplete="off" aria-label="만든 악보 제목으로 찾기" style="border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--chip);width:200px;min-width:0">
       <button class="btn" id="songsView" aria-pressed="false">보면서 찾기</button>
     </div>
+    <p class="hint" style="margin:0" id="songsSrc"></p>
     <p class="hint" style="margin:0">악보를 누르면 순서에 번호가 붙어요. 다시 누르면 빠져요. 오른쪽 순서는 끌어서 옮기거나 ▲▼로 바꿀 수 있어요.</p>
     <div class="songsWrap">
       <div class="fgrid" id="songsGrid"></div>
@@ -1200,18 +1210,36 @@ function renderSongs(){
   // 악보 저장으로 저장한 악보(저장할 때마다 하나씩) + 아직 저장 안 한 악보
   const fmt = t => new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const entries = [];
-  [...S.saved].sort((a,b)=>a.time-b.time).forEach(e => entries.push({key:'v:'+e.id, title:e.title, sub:fmt(e.time)+' 저장', img: savedUrl(e)}));
-  const savedSongs = new Set(S.saved.map(e=>e.songId));
-  [...S.songs].sort((a,b)=>b.updated-a.updated).filter(s=>!savedSongs.has(s.id))
-    .forEach(s => entries.push({key:'s:'+s.id, title:s.title, sub:fmt(s.updated)+' · 저장 전', img: thumbUrl(s)}));
+  const ghMode = ghOn() && GH.ok; // GitHub에 연결돼 있으면 GitHub에 저장된 악보만
+  const src = ghMode ? S.saved.filter(e => String(e.id).startsWith('gh:')) : S.saved;
+  src.forEach(e => entries.push({key:'v:'+e.id, title:e.title, time:e.time, sub:fmt(e.time)+' 저장', img: savedUrl(e)}));
+  if (!ghMode){
+    const savedSongs = new Set(S.saved.map(e=>e.songId));
+    S.songs.filter(s=>!savedSongs.has(s.id)).forEach(s => entries.push({key:'s:'+s.id, title:s.title, time:s.updated, sub:fmt(s.updated)+' · 저장 전', img: thumbUrl(s)}));
+  }
+  entries.sort((a,b) => (a.title||'').localeCompare(b.title||'', 'ko') || a.time - b.time); // 이름순(가나다)
   S.entryMap = new Map(entries.map(e=>[e.key,e]));
   S.setlist = S.setlist.filter(k => S.entryMap.has(k));
   const g = $('songsGrid'); g.innerHTML = '';
-  g.classList.toggle('big', $('songsView').getAttribute('aria-pressed') === 'true');
+  const big = $('songsView').getAttribute('aria-pressed') === 'true';
+  g.classList.toggle('big', big); g.classList.toggle('slist', !big); g.classList.toggle('fgrid', big);
   const fq = $('songsFind').value, shown = entries.filter(en => norm(en.title).includes(norm(fq)));
-  if (!entries.length) g.innerHTML = '<p class="hint">아직 만든 악보가 없어요. 악보 불러오기로 시작하세요.</p>';
+  $('songsSrc').textContent = ghMode ? `GitHub 「${GH.cfg.repo}」에 저장된 악보 ${entries.length}곡 · 이름순` : `저장된 악보 ${entries.length}곡 · 이름순`;
+  if (!entries.length) g.innerHTML = '<p class="hint">아직 저장된 악보가 없어요. 악보 저장을 눌러 저장하세요.</p>';
   else if (!shown.length) g.innerHTML = '<p class="hint">찾는 제목의 악보가 없어요.</p>';
-  shown.forEach(en => {
+  if (!big){ // 제목 목록 (번호 + 이름순)
+    shown.forEach((en, n) => {
+      const i = S.setlist.indexOf(en.key);
+      const b = document.createElement('button'); b.className = 'srow' + (i>=0 ? ' inset' : '');
+      const no = document.createElement('span'); no.className = 'no'; no.textContent = (n+1) + '.';
+      const t = document.createElement('span'); t.className = 'tt'; t.innerHTML = hiTitle(en.title, fq);
+      const d = document.createElement('small'); d.textContent = en.sub;
+      b.append(no, t, d);
+      if (i>=0){ const c = document.createElement('span'); c.className = 'cb'; c.textContent = '콘티 ' + (i+1); b.appendChild(c); }
+      b.onclick = () => { const k = S.setlist.indexOf(en.key); if (k>=0) S.setlist.splice(k,1); else S.setlist.push(en.key); saveSet(); renderSongs(); };
+      g.appendChild(b);
+    });
+  } else shown.forEach(en => {
     const i = S.setlist.indexOf(en.key);
     const b = document.createElement('button'); b.className = 'fitem' + (i>=0 ? ' inset' : '');
     const im = document.createElement('img'); im.src = en.img; im.alt = ''; im.loading = 'lazy';
@@ -1246,7 +1274,8 @@ function renderSongs(){
 try { const c = JSON.parse(localStorage.getItem('akbo-conti') || '{}'); $('contiDate').value = c.d || ''; $('contiText').value = c.t || ''; } catch(e){}
 const saveConti = () => { try { localStorage.setItem('akbo-conti', JSON.stringify({d:$('contiDate').value, t:$('contiText').value})); } catch(e){} };
 $('contiDate').addEventListener('input', saveConti); $('contiText').addEventListener('input', saveConti);
-$('songsBtn').onclick = () => { renderSongs(); $('songsModal').hidden = false; cloudSync().then(() => { if (!$('songsModal').hidden) renderSongs(); }); };
+$('songsBtn').onclick = () => { renderSongs(); $('songsModal').hidden = false;
+  Promise.all([cloudSync(), ghOn() ? ghSync(true) : null]).then(() => { if (!$('songsModal').hidden) renderSongs(); }); };
 $('songsClose').onclick = () => { $('songsModal').hidden = true; };
 // 만든 악보 창: 제목으로 찾기 + 보면서 찾기(크게 보며 고르기)
 $('songsFind').addEventListener('input', () => renderSongs());
