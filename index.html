@@ -115,7 +115,7 @@ input.formline::placeholder{color:#9AA1AE;font-size:15px}
 .selbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);border-bottom:1px solid var(--line);padding:6px 16px;font-size:13px}
 .selbar .sw{width:22px;height:22px}
 .scroll{flex:1;min-height:0;overflow:auto;padding:20px 16px 60px}
-.sheet{position:relative;margin:0 auto;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15),0 8px 24px rgba(0,0,0,.08);container-type:inline-size;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.sheet{position:relative;overflow:hidden;margin:0 auto;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15),0 8px 24px rgba(0,0,0,.08);container-type:inline-size;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
 .sheet.noscroll{touch-action:none}
 .sheet img{display:block;width:100%;height:auto;max-width:100%;pointer-events:none;-webkit-user-drag:none}
 .sheet svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -739,7 +739,7 @@ function drawMarks(){
     + (S.sel===l.id ? `<line x1="${l.x1*1000}" y1="${l.y1*1000}" x2="${l.x2*1000}" y2="${l.y2*1000}" stroke="var(--sel)" stroke-width="1" stroke-opacity=".6"/>` : '')
     + `<line class="hit" data-id="${l.id}" x1="${l.x1*1000}" y1="${l.y1*1000}" x2="${l.x2*1000}" y2="${l.y2*1000}"/></g>`;
   const paint = (c.paint||[]).map(s => `<polyline points="${s.pts.map(q=>(q[0]*1000).toFixed(1)+','+(q[1]*1000).toFixed(1)).join(' ')}" fill="none" stroke="#fff" stroke-width="${s.r*2000}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`).join('');
-  svg.innerHTML = paint + c.lines.map(ln).join('') + (S.draft ? ln({...S.draft,id:'draft'}) : '');
+  svg.innerHTML = `<defs><clipPath id="imgClip"><rect x="0" y="0" width="1000" height="${H}"/></clipPath></defs><g clip-path="url(#imgClip)">${paint}</g>` + c.lines.map(ln).join('') + (S.draft ? ln({...S.draft,id:'draft'}) : '');
   const pos = (x,y,s) => `left:${x*100}cqw;top:${y*100}cqw;font-size:${s*100}cqw`;
   let html = c.items.map(it => `<div class="mk${S.sel===it.id?' sel':''}" data-id="${it.id}" style="${pos(it.x,it.y,it.s)};color:${it.c}">${esc(it.t)}</div>`).join('');
   if (c.formPos && c.form.length) html += `<div class="mk${S.sel==='form'?' sel':''}" data-id="form" style="${pos(c.formPos.x,c.formPos.y,c.formPos.s)}">${c.form.map(t=>`<span style="color:${t.c}${t.z && t.z!==1 ? `;font-size:${t.z}em` : ''}">${esc(t.t)}</span>`).join('')}</div>`;
@@ -790,8 +790,12 @@ function eraseHit(p){
   gone.forEach(id => removeMark(id));
   if (gone.includes(S.sel)) S.sel=null;
 }
+// 지우개는 원본 악보 그림 안에서만
+function clampP(p){ const c = S.cur; return {x: Math.min(1, Math.max(0, p.x)), y: Math.min(c.h/c.w, Math.max(0, p.y))}; }
 function moveBrush(p){
-  const b=$('brush'); b.hidden=false;
+  const b=$('brush'); const c = S.cur;
+  if (!c || p.x < 0 || p.x > 1 || p.y < 0 || p.y > c.h/c.w){ b.hidden = true; return; }
+  b.hidden=false;
   b.style.left=(p.x*100)+'cqw'; b.style.top=(p.y*100)+'cqw'; b.style.width=b.style.height=(S.brushR*200)+'cqw';
 }
 function setBrush(r){ S.brushR = Math.max(.004, Math.min(.08, r)); saveBrush(); $('brushSize').value = Math.round(S.brushR*1000); if(S.lastP) moveBrush(S.lastP); }
@@ -840,7 +844,7 @@ sheet.addEventListener('pointerdown', e => {
   if (S.tool==='select'){ S.sel=null; render(); startPan(e); return; }
   if (S.tool==='eraser'){
     before(); S.cur.paint = S.cur.paint || [];
-    S.erasing = {r:S.brushR, pts:[[p.x,p.y],[p.x+1e-4,p.y]]}; S.cur.paint.push(S.erasing);
+    const cp = clampP(p); S.erasing = {r:S.brushR, pts:[[cp.x,cp.y],[cp.x+1e-4,cp.y]]}; S.cur.paint.push(S.erasing);
     sheet.setPointerCapture(e.pointerId); S.lastP=p; moveBrush(p); eraseHit(p); drawMarks(); return;
   }
   if (S.tool==='copy'){ if(id){ copyMark(id); toast('복사했어요. 원하는 곳을 누르세요'); } return; }
@@ -860,7 +864,7 @@ sheet.addEventListener('pointermove', e => {
   }
   if (S.erasing){
     const p = S.lastP, k = S.erasing, last = k.pts[k.pts.length-1];
-    if (Math.hypot(p.x-last[0], p.y-last[1]) > k.r*.25){ k.pts.push([p.x,p.y]); eraseHit(p); drawMarks(); }
+    if (Math.hypot(p.x-last[0], p.y-last[1]) > k.r*.25){ { const cp = clampP(p); k.pts.push([cp.x,cp.y]); } eraseHit(p); drawMarks(); }
     return;
   }
   if (S.draft){ const p=pt(e); S.draft.x2=p.x; S.draft.y2=p.y; drawMarks(); }
