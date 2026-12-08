@@ -1033,10 +1033,10 @@ async function doExport(){
   // 클로드 화면 밖(단독 창)에서만 저장 위치 선택창 사용 — 화면 안에서는 막혀 저장이 한 번 더 필요했던 원인
   if (!IS_MOBILE && window.showSaveFilePicker && window.self === window.top){
     let handle = null;
-    try { handle = await window.showSaveFilePicker({suggestedName: fileName(), startIn: 'downloads', types:[{description:'PNG 이미지', accept:{'image/png':['.png']}}]}); }
+    try { handle = await window.showSaveFilePicker({suggestedName: fileName(), id:'akbo-save', startIn: S.lastSave || 'downloads', types:[{description:'PNG 이미지', accept:{'image/png':['.png']}}]}); }
     catch(e){ if (e && e.name==='AbortError'){ toast('저장을 취소했어요'); return; } handle = null; }
     if (handle){
-      try { const blob = await makePng(); const w = await handle.createWritable(); await w.write(blob); await w.close(); recordSaved(blob); showDone(blob, '선택한 폴더', handle.name); return; }
+      try { const blob = await makePng(); const w = await handle.createWritable(); await w.write(blob); await w.close(); S.lastSave = handle; S.dir = null; recordSaved(blob); showDone(blob, '선택한 폴더', handle.name); return; }
       catch(e){ /* 아래 방식으로 계속 */ }
     }
   }
@@ -1084,7 +1084,7 @@ async function showFolder(pickNew){
   }
   if (!items && window.showDirectoryPicker && (pickNew || !ghOn())){
     try {
-      if (!S.dir || pickNew) S.dir = await window.showDirectoryPicker({id:'akbo', startIn:'downloads', mode:'read'});
+      if (!S.dir || pickNew) S.dir = await window.showDirectoryPicker({id:'akbo', startIn: S.lastSave || 'downloads', mode:'read'});
       items = [];
       for await (const [n,h] of S.dir.entries()){
         if (h.kind==='file' && /\.(png|jpe?g|webp)$/i.test(n)){ const f = await h.getFile(); items.push({name:n, blob:f, time:f.lastModified}); }
