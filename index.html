@@ -162,6 +162,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .setlist ol{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
 .setlist .empty{font-size:12.5px;color:var(--muted)}
 .setrow{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 8px;background:var(--chip);cursor:grab}
+.setrow.new{animation:newrow 1.4s ease-out}
+@keyframes newrow{0%{background:#FFE58A;color:#1A2130}100%{}}
 .setrow.over{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
 .setrow .num,.fitem .badge{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-variant-numeric:tabular-nums}
 .fitem .badge{position:absolute;top:12px;left:12px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
@@ -1236,7 +1238,7 @@ function renderSongs(){
       const d = document.createElement('small'); d.textContent = en.sub;
       b.append(no, t, d);
       if (i>=0){ const c = document.createElement('span'); c.className = 'cb'; c.textContent = '콘티 ' + (i+1); b.appendChild(c); }
-      b.onclick = () => { const k = S.setlist.indexOf(en.key); if (k>=0) S.setlist.splice(k,1); else S.setlist.push(en.key); saveSet(); renderSongs(); };
+      b.onclick = () => { const k = S.setlist.indexOf(en.key); if (k>=0) S.setlist.splice(k,1); else { S.setlist.push(en.key); S.lastAdded = en.key; toast('콘티 ' + S.setlist.length + '번에 넣었어요'); } saveSet(); renderSongs(); };
       g.appendChild(b);
     });
   } else shown.forEach(en => {
@@ -1247,7 +1249,7 @@ function renderSongs(){
     const d = document.createElement('small'); d.textContent = en.sub;
     b.append(im, t, d);
     if (i>=0){ const n = document.createElement('div'); n.className='badge'; n.textContent = i+1; b.appendChild(n); }
-    b.onclick = () => { const k = S.setlist.indexOf(en.key); if (k>=0) S.setlist.splice(k,1); else S.setlist.push(en.key); saveSet(); renderSongs(); };
+    b.onclick = () => { const k = S.setlist.indexOf(en.key); if (k>=0) S.setlist.splice(k,1); else { S.setlist.push(en.key); S.lastAdded = en.key; toast('콘티 ' + S.setlist.length + '번에 넣었어요'); } saveSet(); renderSongs(); };
     g.appendChild(b);
   });
   const ol = $('setList'); ol.innerHTML = '';
@@ -1268,6 +1270,7 @@ function renderSongs(){
     li.addEventListener('dragleave', () => li.classList.remove('over'));
     li.addEventListener('drop', e => { e.preventDefault(); li.classList.remove('over'); if (S.dragI==null || S.dragI===i) return; const [v] = S.setlist.splice(S.dragI,1); S.setlist.splice(i,0,v); S.dragI=null; saveSet(); renderSongs(); });
     li.append(n, t, up, dn, x); ol.appendChild(li);
+    if (id === S.lastAdded){ li.classList.add('new'); S.lastAdded = null; requestAnimationFrame(() => li.scrollIntoView({block:'nearest'})); }
   });
 }
 // 콘티 날짜·이름 입력 (기억해 둠)
