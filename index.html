@@ -910,6 +910,14 @@ document.addEventListener('click', e => {
     if (m && m.o && m.kind!=='line'){ before(); m.o.s = Math.max(.01, Math.min(.3, m.o.s * (ds.fs==='+' ? 1.1 : 1/1.1))); persist(); render(); return; }
   }
   if (ds.fs){ S.fsPct =Math.max(40, Math.min(300, S.fsPct + (ds.fs==='+' ? 10 : -10))); saveFs(); render(); return; }
+  if (ds.color && !ds.act && S.cur && S.formSel){ // 송폼 칸에서 고른 글자만 그 색으로
+    const [a,b] = S.formSel, ch = formChars(S.cur.form);
+    if (b <= ch.length){
+      before(); for (let i=a; i<b; i++) ch[i].c = ds.color;
+      S.cur.form = formSegs(ch); S.color = ds.color; persist(); render();
+      fi.focus(); fi.setSelectionRange(a,b); S.formSel=[a,b]; return;
+    }
+  }
   if (ds.color && !ds.act){ S.color=ds.color; render(); return; }
   if (ds.act && S.cur && S.sel){
     const m = findMark(S.sel); if(!m || !m.o) return;
@@ -944,7 +952,7 @@ fi.addEventListener('input', () => {
 });
 fi.addEventListener('blur', e => {
   S.typing = false;
-  if (S.formSel && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.sizebtn'))){ S.formSel = null; setTimeout(render, 0); }
+  if (S.formSel && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.sizebtn, #colors .sw'))){ S.formSel = null; setTimeout(render, 0); }
 });
 // 송폼 칸에서 드래그로 고른 글자 범위를 기억 → 글자 크기 + / − 가 그 글자에만 적용
 const trackFormSel = () => { const a=fi.selectionStart, b=fi.selectionEnd; const n = (a!=null && b>a) ? [a,b] : null; if (JSON.stringify(n)!==JSON.stringify(S.formSel)){ S.formSel=n; render(); } };
