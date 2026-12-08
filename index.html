@@ -46,6 +46,14 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.brand,.brand::before,.brand::after{animation:none}}
 .top select,.top input[type=text]{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
 .top select{max-width:220px}
+.findbox{position:relative}
+.findbox input{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:170px;min-width:0}
+.findlist{position:absolute;top:calc(100% + 4px);left:0;z-index:40;min-width:260px;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:4px}
+.findlist button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:6px 8px}
+.findlist button:hover,.findlist button.on{background:var(--chip)}
+.findlist img{width:34px;height:44px;object-fit:cover;object-position:top;background:#fff;border-radius:4px;flex:none}
+.findlist .none{padding:8px;font-size:12.5px;color:var(--muted)}
+.findlist mark{background:#FFE58A;color:#1A2130;border-radius:2px}
 .spacer{flex:1}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:7px 12px;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -175,6 +183,11 @@ body.dragging,body.dragging *{cursor:grabbing!important}
     <input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden>
     <button class="btn primary" id="exportBtn">악보 저장</button>
     <button class="btn" id="songsBtn">만든 악보</button>
+    <div class="findbox">
+      <input type="search" id="findInput" placeholder="🔍 제목으로 찾기" autocomplete="off" aria-label="제목으로 악보 찾기">
+      <div class="findlist" id="findList" hidden></div>
+    </div>
+    <button class="btn" id="browseBtn">보면서 찾기</button>
     <button class="btn" id="ghBtn" hidden>GitHub 연결</button>
     <span class="spacer"></span>
     <button class="btn" id="viewBtn">보기 모드</button>
@@ -264,6 +277,15 @@ body.dragging,body.dragging *{cursor:grabbing!important}
     <p class="hint" style="margin:0" id="folderNote"></p>
     <div class="fgrid" id="folderGrid"></div>
     <div class="row"><button class="btn" id="folderPick">다른 폴더 고르기</button><button class="btn ghost" id="folderClose">닫기</button><button class="btn" id="folderDel" style="color:var(--accent);border-color:var(--accent)">삭제</button></div>
+  </div>
+</div>
+<div class="modal" id="browseModal" hidden>
+  <div class="box" style="width:min(920px,100%)">
+    <b style="font-size:18px">🎼 보면서 찾기</b>
+    <input type="search" id="browseFilter" placeholder="제목으로 좁히기" autocomplete="off" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--chip)">
+    <p class="hint" style="margin:0" id="browseNote"></p>
+    <div class="fgrid" id="browseGrid"></div>
+    <div class="row"><button class="btn ghost" id="browseClose">닫기</button></div>
   </div>
 </div>
 <div class="modal" id="songsModal" hidden>
@@ -1214,6 +1236,53 @@ const saveConti = () => { try { localStorage.setItem('akbo-conti', JSON.stringif
 $('contiDate').addEventListener('input', saveConti); $('contiText').addEventListener('input', saveConti);
 $('songsBtn').onclick = () => { renderSongs(); $('songsModal').hidden = false; cloudSync().then(() => { if (!$('songsModal').hidden) renderSongs(); }); };
 $('songsClose').onclick = () => { $('songsModal').hidden = true; };
+/* ---------- 제목으로 찾기 / 보면서 찾기 ---------- */
+const norm = s => String(s||'').toLowerCase().replace(/\s+/g,'');
+function findSongs(q){
+  const n = norm(q), list = [...S.songs].sort((a,b) => (a.title||'').localeCompare(b.title||'', 'ko'));
+  return n ? list.filter(s => norm(s.title).includes(n)) : list;
+}
+function hiTitle(t, q){ // 찾은 부분 노란색 표시
+  const n = String(q||'').trim(); if (!n) return esc(t);
+  const i = t.toLowerCase().indexOf(n.toLowerCase()); if (i < 0) return esc(t);
+  return esc(t.slice(0,i)) + '<mark>' + esc(t.slice(i, i+n.length)) + '</mark>' + esc(t.slice(i+n.length));
+}
+let findIdx = 0;
+function showFind(){
+  const q = $('findInput').value, box = $('findList'), res = findSongs(q).slice(0, 15);
+  if (!q.trim() && document.activeElement !== $('findInput')){ box.hidden = true; return; }
+  findIdx = Math.min(findIdx, Math.max(0, res.length-1));
+  box.innerHTML = res.length ? res.map((s,i) => `<button data-find="${s.id}" class="${i===findIdx?'on':''}"><img src="${thumbUrl(s)}" alt=""><span>${hiTitle(s.title, q)}</span></button>`).join('')
+    : '<div class="none">찾는 제목의 악보가 없어요.</div>';
+  box.hidden = false;
+}
+function pickSong(id){ $('findInput').value = ''; $('findList').hidden = true; $('browseModal').hidden = true; $('songsModal').hidden = true; openSong(id); toast('악보를 열었어요'); }
+$('findInput').addEventListener('input', () => { findIdx = 0; showFind(); });
+$('findInput').addEventListener('focus', showFind);
+$('findInput').addEventListener('keydown', e => {
+  const res = findSongs($('findInput').value);
+  if (e.key === 'ArrowDown'){ e.preventDefault(); findIdx = Math.min(findIdx+1, Math.min(res.length,15)-1); showFind(); }
+  else if (e.key === 'ArrowUp'){ e.preventDefault(); findIdx = Math.max(findIdx-1, 0); showFind(); }
+  else if (e.key === 'Enter'){ e.preventDefault(); if (res[findIdx]) pickSong(res[findIdx].id); }
+  else if (e.key === 'Escape'){ $('findList').hidden = true; $('findInput').blur(); }
+});
+$('findList').addEventListener('pointerdown', e => { const b = e.target.closest('[data-find]'); if (b){ e.preventDefault(); pickSong(b.dataset.find); } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.findbox')) $('findList').hidden = true; });
+function renderBrowse(){
+  const q = $('browseFilter').value, res = findSongs(q), g = $('browseGrid'); g.innerHTML = '';
+  $('browseNote').textContent = `악보 ${res.length}곡 · 누르면 그 악보가 열려요`;
+  if (!res.length) g.innerHTML = '<p class="hint">찾는 제목의 악보가 없어요.</p>';
+  res.forEach(s => {
+    const b = document.createElement('button'); b.className = 'fitem' + (S.cur && S.cur.id === s.id ? ' inset' : '');
+    const im = document.createElement('img'); im.src = thumbUrl(s); im.alt = ''; im.loading = 'lazy';
+    const t = document.createElement('span'); t.innerHTML = hiTitle(s.title, q);
+    const d = document.createElement('small'); d.textContent = new Date(s.updated).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) + ' 수정';
+    b.append(im, t, d); b.onclick = () => pickSong(s.id); g.appendChild(b);
+  });
+}
+$('browseBtn').onclick = () => { $('browseFilter').value = $('findInput').value; renderBrowse(); $('browseModal').hidden = false; $('browseFilter').focus(); };
+$('browseFilter').addEventListener('input', renderBrowse);
+$('browseClose').onclick = () => { $('browseModal').hidden = true; };
 $('folderClose').onclick = () => { $('folderModal').hidden = true; S.delMode = false; };
 // 저장된 악보 목록에서 삭제: 삭제 → 악보 고르기 → 삭제(n개) → 한 번 더 눌러 확인
 function updDelBtn(){
